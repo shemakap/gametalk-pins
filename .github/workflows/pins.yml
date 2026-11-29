@@ -1,0 +1,39 @@
+name: Build Pinterest feed
+
+on:
+  schedule:
+    - cron: "20 */4 * * *"     # every 4 hours
+  workflow_dispatch:           # lets you press "Run workflow" to test
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pins
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install packages
+        run: pip install requests pillow
+
+      - name: Make Pins and feed
+        env:
+          BLOG_URL: ${{ vars.BLOG_URL || 'https://www.gametalkdaily.com' }}
+        run: python pins.py
+
+      - name: Save results
+        run: |
+          git config user.name "gametalk-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add pins rss.xml state.json
+          git diff --cached --quiet || (git commit -m "update pins" && git push)
