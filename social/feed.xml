@@ -1,0 +1,17 @@
+<?xml version='1.0' encoding='utf-8'?>
+<rss xmlns:media="http://search.yahoo.com/mrss/" version="2.0">
+  <channel>
+    <title>GameTalk social cards</title>
+    <link>https://www.gametalkdaily.com</link>
+    <description>Finished social cards for GameTalk Daily</description>
+    <item>
+      <title>Pokémon Pokopia livestream teases new mystery creature</title>
+      <link>https://www.gametalkdaily.com/2026/12/pokemon-pokopia-livestream-teases-new.html</link>
+      <description>#gaming #gamingnews #Nintendo</description>
+      <guid isPermaLink="false">9190165527515122238</guid>
+      <pubDate>Thu, 03 Dec 2026 04:40:54 +0000</pubDate>
+      <enclosure url="https://shemakap.github.io/gametalk-pins/social/9190165527515122238.jpg" type="image/jpeg" length="280613" />
+      <media:content url="https://shemakap.github.io/gametalk-pins/social/9190165527515122238.jpg" medium="image" type="image/jpeg" />
+    </item>
+  </channel>
+</rss>
