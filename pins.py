@@ -66,9 +66,20 @@ def save_state(s):
         json.dump(s, f, indent=1, ensure_ascii=False)
 
 
-def find_font(size):
-    for p in (os.path.join(HERE, "BarlowCondensed-ExtraBold.ttf"),
-              "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+def find_font(size, italic=False, weight=800):
+    """Montserrat ExtraBold (variable font next to this script); falls back to a system bold font."""
+    p = os.path.join(HERE, "Montserrat-Italic-VF.ttf" if italic else "Montserrat-VF.ttf")
+    if os.path.exists(p):
+        try:
+            f = ImageFont.truetype(p, size)
+            try:
+                f.set_variation_by_axes([weight])
+            except Exception:
+                pass
+            return f
+        except Exception:
+            pass
+    for p in ("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
               "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"):
         if os.path.exists(p):
             try:
@@ -135,48 +146,91 @@ def draw_logo(draw, cx, y, size=64):
     draw.text((bx + pad, y), b, font=f, fill=BLACK)
 
 
+GRAD = [(0.0, (85, 107, 226)), (0.5, (142, 106, 222)), (1.0, (232, 103, 203))]   # blue -> purple -> pink
+
+
+def grad_color(t):
+    t = max(0.0, min(1.0, t))
+    for (a, ca), (b, cb) in zip(GRAD, GRAD[1:]):
+        if a <= t <= b:
+            u = (t - a) / (b - a)
+            return tuple(int(ca[k] + (cb[k] - ca[k]) * u) for k in range(3))
+    return GRAD[-1][1]
+
+
 def make_pin(title, photo):
-    """1000x1500 Pin: blurred backdrop, the post image on top, big title, logo at the bottom."""
+    """1000x1500 Pin: photo fills the top ~75% (light fade at its bottom edge), then a black strip with the
+    gradient NEWS pill, the big white title and the site address. Round "G" badge top right."""
+    PH = 1130
     if photo is not None:
-        bg = photo.copy()
-        sc = max(W / bg.width, H / bg.height)
-        bg = bg.resize((int(bg.width * sc) + 1, int(bg.height * sc) + 1), Image.LANCZOS)
-        l, t = (bg.width - W) // 2, (bg.height - H) // 2
-        bg = bg.crop((l, t, l + W, t + H)).filter(ImageFilter.GaussianBlur(28))
-        bg = Image.blend(bg, Image.new("RGB", (W, H), BLACK), 0.62)
-    else:
-        bg = Image.new("RGB", (W, H), BLACK)
-    canvas = bg.convert("RGB")
+        sc = max(W / photo.width, PH / photo.height)
+        img = photo.resize((int(photo.width * sc) + 1, int(photo.height * sc) + 1), Image.LANCZOS)
+        l, t = (img.width - W) // 2, int((img.height - PH) * 0.30)
+        top_img = img.crop((l, t, l + W, t + PH)).convert("RGB")
+    else:                                                          # text-only pin: dark gradient instead of a photo
+        top_img = Image.new("RGB", (W, PH))
+        td = ImageDraw.Draw(top_img)
+        for y in range(PH):
+            c = grad_color(y / PH)
+            k = 0.22 + 0.10 * (y / PH)
+            td.line([(0, y), (W, y)], fill=tuple(int(10 + (v - 10) * k) for v in c))
+    canvas = Image.new("RGB", (W, H), BLACK)
+    canvas.paste(top_img, (0, 0))
+    fade = Image.new("L", (1, H), 0)
+    for y in range(H):
+        t = (y - (PH - 210)) / 210
+        fade.putpixel((0, y), int(max(0.0, min(1.0, t)) ** 1.3 * 255))
+    canvas = Image.composite(Image.new("RGB", (W, H), BLACK), canvas, fade.resize((W, H)))
     d = ImageDraw.Draw(canvas)
 
-    y = 90
-    if photo is not None:
-        w = 920
-        ph = photo.resize((w, int(photo.height * w / photo.width)), Image.LANCZOS)
-        ph = ph.crop((0, 0, w, min(ph.height, 640)))          # keep it from getting too tall
-        canvas.paste(ph, ((W - w) // 2, y))
-        y += ph.height + 60
-    else:
-        y = 260
-
-    # title: largest size that fits in at most 6 lines
-    area_bottom = H - 230
-    for size in range(120, 50, -4):
-        f = find_font(size)
-        lines = wrap(d, title.upper(), f, 860)
-        lh = int(size * 1.08)
-        if len(lines) <= 6 and y + lh * len(lines) <= area_bottom:
-            break
-    if photo is None:                                   # title card: centre the text vertically
-        y = max(120, (area_bottom - lh * len(lines)) // 2)
+    area_w = W - 100
+    for max_lines in (3, 4):
+        for size in range(108, 52, -2):
+            f = find_font(size)
+            lines = wrap(d, title.upper(), f, area_w)
+            lh = int(size * 1.0)
+            if len(lines) <= max_lines and max(d.textlength(x, font=f) for x in lines) <= area_w:
+                break
+        else:
+            continue
+        break
+    credit_y = H - 84
+    top_text = credit_y - 44 - lh * len(lines)
     for i, line in enumerate(lines):
-        d.text((70, y + i * lh), line, font=f, fill=WHITE)
+        d.text(((W - d.textlength(line, font=f)) / 2, top_text + i * lh), line, font=f, fill=WHITE)
 
-    d.rectangle([70, H - 215, 190, H - 207], fill=WHITE)            # small accent bar
-    draw_logo(d, W / 2, H - 170, 70)
-    f2 = find_font(34)
-    t2 = BLOG_URL.replace("https://", "").replace("http://", "").replace("www.", "")
-    d.text(((W - d.textlength(t2, font=f2)) / 2, H - 70), t2, font=f2, fill=(190, 190, 190))
+    pw, ph = 214, 64
+    py, px0 = top_text - 46 - ph, (W - pw) // 2
+    g = Image.new("RGB", (pw, ph))
+    gd = ImageDraw.Draw(g)
+    for x in range(pw):
+        gd.line([(x, 0), (x, ph)], fill=grad_color(x / (pw - 1)))
+    m = Image.new("L", (pw, ph), 0)
+    ImageDraw.Draw(m).rounded_rectangle([0, 0, pw - 1, ph - 1], radius=10, fill=255)
+    canvas.paste(g, (px0, py), m)
+    fn, gap = find_font(38, italic=True), 5
+    tw = sum(d.textlength(c, font=fn) for c in "NEWS") + gap * 3
+    x = px0 + (pw - tw) / 2
+    for c in "NEWS":
+        d.text((x, py + 8), c, font=fn, fill=WHITE)
+        x += d.textlength(c, font=fn) + gap
+    ly = py + ph // 2
+    d.rectangle([78, ly - 2, px0 - 26, ly + 2], fill=WHITE)
+    d.rectangle([px0 + pw + 26, ly - 2, W - 78, ly + 2], fill=WHITE)
+
+    t2 = BLOG_URL.replace("https://", "").replace("http://", "").replace("www.", "").upper()
+    fc, gap = find_font(28), 4
+    tw = sum(d.textlength(c, font=fc) for c in t2) + gap * (len(t2) - 1)
+    x = (W - tw) / 2
+    for i, c in enumerate(t2):
+        d.text((x, credit_y), c, font=fc, fill=grad_color(i / max(1, len(t2) - 1)))
+        x += d.textlength(c, font=fc) + gap
+
+    r, cx, cy = 44, W - 92, 92
+    d.ellipse([cx - r - 5, cy - r - 5, cx + r + 5, cy + r + 5], fill=WHITE)
+    d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=BLACK)
+    fb = find_font(62)
+    d.text((cx - d.textlength("G", font=fb) / 2, cy - 39), "G", font=fb, fill=WHITE)
     return canvas
 
 
