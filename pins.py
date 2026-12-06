@@ -158,11 +158,39 @@ def grad_color(t):
     return GRAD[-1][1]
 
 
+def is_split_screen(photo):
+    """True for two-panel 'side by side' images (a wide picture with a clear vertical seam near the middle).
+    Those are shown whole on a blurred backdrop; every other photo is cropped to fill the card."""
+    try:
+        import numpy as np
+        g = np.asarray(photo.convert("L").resize((400, max(1, int(400 * photo.height / photo.width)))), dtype=np.float32)
+        if g.shape[1] / g.shape[0] < 1.45:
+            return False
+        d = np.abs(np.diff(g, axis=1))
+        col = d.mean(0)
+        lo, hi = int(0.42 * len(col)), int(0.58 * len(col))
+        band = col[lo:hi]
+        rest = np.concatenate([col[:lo], col[hi:]])
+        c = lo + int(band.argmax())
+        rows = (d[:, max(0, c - 1):c + 2].max(1) > 40).mean()          # seam runs the full height
+        return bool(band.max() / (np.median(rest) + 1e-3) > 8 and band.max() > 60 and rows > 0.8)
+    except Exception:
+        return False
+
+
 def make_pin(title, photo):
     """1000x1500 Pin: photo fills the top ~75% (light fade at its bottom edge), then a black strip with the
     gradient NEWS pill, the big white title and the site address. Round "G" badge top right."""
     PH = 1130
-    if photo is not None:
+    if photo is not None and is_split_screen(photo):               # side-by-side image: whole image on a blurred backdrop
+        sc = max(W / photo.width, PH / photo.height)
+        bgi = photo.resize((int(photo.width * sc) + 1, int(photo.height * sc) + 1), Image.LANCZOS)
+        l, t = (bgi.width - W) // 2, (bgi.height - PH) // 2
+        bgi = bgi.crop((l, t, l + W, t + PH)).filter(ImageFilter.GaussianBlur(30))
+        top_img = Image.blend(bgi.convert("RGB"), Image.new("RGB", (W, PH), (0, 0, 0)), 0.55)
+        fh = int(photo.height * W / photo.width)
+        top_img.paste(photo.resize((W, fh), Image.LANCZOS).convert("RGB"), (0, (PH - fh) // 2 - 30))
+    elif photo is not None:
         sc = max(W / photo.width, PH / photo.height)
         img = photo.resize((int(photo.width * sc) + 1, int(photo.height * sc) + 1), Image.LANCZOS)
         l, t = (img.width - W) // 2, int((img.height - PH) * 0.30)

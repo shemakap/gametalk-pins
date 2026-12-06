@@ -24,7 +24,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install packages
-        run: pip install requests pillow
+        run: pip install requests pillow numpy
 
       - name: Make Pins and feed
         env:
